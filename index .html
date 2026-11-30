@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>FUTURE 125 FI — K-Line BLE Telemetry</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --panel: #0e1522;
+      --panel-2: #131d2e;
+      --border: #1e2d45;
+      --text: #f1f5f9;
+      --muted: #7c8ea8;
+      --cyan: #22d3ee;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --pixel-shadow: 0 0 14px rgba(34, 211, 238, 0.25);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+      overflow-x: hidden;
+    }
+
+    .app {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      gap: 8px;
+      max-width: 1024px;
+      margin: 0 auto;
+    }
+
+    /* Top Status Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      gap: 8px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      background: var(--red);
+      box-shadow: 0 0 8px var(--red);
+      flex-shrink: 0;
+    }
+    .status-dot.connected {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .status-dot.demo {
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+
+    .status-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .bike-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--cyan);
+    }
+
+    .status-text {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .top-badges {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+    }
+
+    .badge {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 6px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .badge strong {
+      color: var(--text);
+    }
+
+    /* RPM Tachometer Panel */
+    .rpm-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rpm-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .rpm-label {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .rpm-readout {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .rpm-value {
+      font-size: clamp(38px, 7vw, 56px);
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      text-shadow: var(--pixel-shadow);
+    }
+    .rpm-value.warn { color: var(--amber); }
+    .rpm-value.redline { color: var(--red); text-shadow: 0 0 16px rgba(239, 68, 68, 0.55); }
+
+    .rpm-unit {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .rpm-peak {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .rpm-peak span {
+      color: var(--amber);
+      font-weight: 700;
+    }
+
+    /* Segmented Pixel Bar */
+    .rpm-bar-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .rpm-segments {
+      display: grid;
+      grid-template-columns: repeat(36, 1fr);
+      gap: 3px;
+      height: 24px;
+    }
+
+    .seg {
+      background: #141e30;
+      border-radius: 2px;
+      transition: background-color 0.05s linear;
+    }
+
+    .seg.on-low  { background: var(--cyan); box-shadow: 0 0 6px rgba(34, 211, 238, 0.45); }
+    .seg.on-mid  { background: var(--green); box-shadow: 0 0 6px rgba(34, 197, 94, 0.45); }
+    .seg.on-high { background: var(--amber); box-shadow: 0 0 6px rgba(245, 158, 11, 0.5); }
+    .seg.on-red  { background: var(--red); box-shadow: 0 0 8px rgba(239, 68, 68, 0.7); }
+
+    .rpm-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--muted);
+      padding: 0 2px;
+    }
+    .rpm-scale .red-num { color: var(--red); font-weight: 700; }
+
+    /* Telemetry Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      flex: 1;
+    }
+
+    @media (max-width: 600px) and (orientation: portrait) {
+      .grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .card-tag {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--panel-2);
+      color: var(--cyan);
+      border: 1px solid var(--border);
+      font-weight: 700;
+    }
+
+    .card-main {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+    }
+
+    .card-val {
+      font-size: clamp(24px, 4.5vw, 34px);
+      font-weight: 800;
+      line-height: 1.05;
+      color: var(--text);
+    }
+
+    .card-unit {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .card-sub {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Mini progress bar inside cards */
+    .mini-bar {
+      width: 100%;
+      height: 5px;
+      background: #141e30;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .mini-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--cyan);
+      transition: width 0.08s linear, background-color 0.15s ease;
+    }
+
+    /* Status colors */
+    .c-green { color: var(--green) !important; }
+    .c-amber { color: var(--amber) !important; }
+    .c-red   { color: var(--red) !important; }
+    .c-cyan  { color: var(--cyan) !important; }
+    .c-purple{ color: var(--purple) !important; }
+
+    /* Raw Hex Strip */
+    .raw-strip {
+      display: none;
+      background: #05080f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #94a3b8;
+      word-break: break-all;
+    }
+    .raw-strip.show {
+      display: block;
+    }
+
+    /* Bottom Controls */
+    .controls {
+      display: grid;
+      grid-template-columns: 2fr 1.2fr 1fr auto;
+      gap: 8px;
+    }
+
+    @media (max-width: 600px) and (orientation: portrait) {
+      .controls {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 11px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.06s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    .btn-primary.connected {
+      background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%);
+      border-color: #f87171;
+    }
+
+    .btn-demo.active {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    .btn-raw.active {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div id="statusDot" class="status-dot"></div>
+        <div class="status-info">
+          <span class="bike-title">FUTURE 125 FI • K-LINE</span>
+          <span id="statusText" class="status-text">Chưa kết nối (Sẵn sàng quét BLE)</span>
+        </div>
+      </div>
+      <div class="top-badges">
+        <div class="badge">Khí nạp: <strong id="iatVal">--°C</strong></div>
+        <div class="badge">Tốc độ đọc: <strong id="hzVal">0 Hz</strong></div>
+      </div>
+    </header>
+
+    <!-- RPM Tachometer -->
+    <section class="rpm-panel">
+      <div class="rpm-header">
+        <span class="rpm-label">VÒNG TUA MÁY (RPM)</span>
+        <div class="rpm-peak">ĐỈNH: <span id="rpmPeak">0</span></div>
+        <div class="rpm-readout">
+          <span id="rpmVal" class="rpm-value">0</span>
+          <span class="rpm-unit">RPM</span>
+        </div>
+      </div>
+      <div class="rpm-bar-wrap">
+        <div id="rpmSegments" class="rpm-segments"></div>
+        <div class="rpm-scale">
+          <span>0</span>
+          <span>1</span>
+          <span>2</span>
+          <span>3</span>
+          <span>4</span>
+          <span>5</span>
+          <span>6</span>
+          <span class="red-num">7</span>
+          <span class="red-num">8</span>
+          <span class="red-num">9k</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6-Card Telemetry Grid -->
+    <main class="grid">
+      <!-- 1. Engine Temperature d[5] -->
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Nhiệt Độ Máy</span>
+          <span id="eotBadge" class="card-tag">d[5]</span>
+        </div>
+        <div class="card-main">
+          <span id="eotVal" class="card-val">--</span>
+          <span class="card-unit">°C</span>
+        </div>
+        <div class="mini-bar"><div id="eotBar" class="mini-fill"></div></div>
+        <div class="card-sub">
+          <span id="eotState">Chờ tín hiệu</span>
+          <span id="eotVolt">-- V</span>
+        </div>
+      </div>
+
+      <!-- 2. Throttle Position d[3] -->
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Bướm Ga (TPS)</span>
+          <span id="tpsDeg" class="card-tag">0.0°</span>
+        </div>
+        <div class="card-main">
+          <span id="tpsVal" class="card-val">0</span>
+          <span class="card-unit">%</span>
+        </div>
+        <div class="mini-bar"><div id="tpsBar" class="mini-fill"></div></div>
+        <div class="card-sub">
+          <span>Cảm biến TP</span>
+          <span id="tpsVolt">0.00 V</span>
+        </div>
+      </div>
+
+      <!-- 3. Fuel Injection Time d[12], d[13] -->
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Phun Xăng (INJ)</span>
+          <span class="card-tag">d[12..13]</span>
+        </div>
+        <div class="card-main">
+          <span id="injVal" class="card-val">0.00</span>
+          <span class="card-unit">ms</span>
+        </div>
+        <div class="mini-bar"><div id="injBar" class="mini-fill" style="background: var(--purple);"></div></div>
+        <div class="card-sub">
+          <span>Độ mở kim phun</span>
+          <span id="injUs">0 µs</span>
+        </div>
+      </div>
+
+      <!-- 4. Ignition Advance d[14] -->
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Góc Đánh Lửa</span>
+          <span class="card-tag">BTDC</span>
+        </div>
+        <div class="card-main">
+          <span id="ignVal" class="card-val">+0.0</span>
+          <span class="card-unit">°</span>
+        </div>
+        <div class="mini-bar"><div id="ignBar" class="mini-fill" style="background: var(--amber);"></div></div>
+        <div class="card-sub">
+          <span>Đánh lửa sớm</span>
+          <span>d[14]</span>
+        </div>
+      </div>
+
+      <!-- 5. O2 Sensor d[16] & Fuel Trim d[17] -->
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Cảm Biến O2</span>
+          <span id="o2State" class="card-tag">--</span>
+        </div>
+        <div class="card-main">
+          <span id="o2Val" class="card-val">0.00</span>
+          <span class="card-unit">V</span>
+        </div>
+        <div class="mini-bar"><div id="o2Bar" class="mini-fill"></div></div>
+        <div class="card-sub">
+          <span>Hiệu chỉnh xăng</span>
+          <span id="trimVal">+0.0%</span>
+        </div>
+      </div>
+
+      <!-- 6. Battery Voltage d[10] -->
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Điện Áp Bình</span>
+          <span id="batState" class="card-tag">12V</span>
+        </div>
+        <div class="card-main">
+          <span id="batVal" class="card-val">0.0</span>
+          <span class="card-unit">V</span>
+        </div>
+        <div class="mini-bar"><div id="batBar" class="mini-fill"></div></div>
+        <div class="card-sub">
+          <span>Hệ thống sạc</span>
+          <span>d[10]</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Optional Raw Hex Inspector -->
+    <div id="rawStrip" class="raw-strip">RAW d[0..18]: --</div>
+
+    <!-- Controls -->
+    <footer class="controls">
+      <button type="button" id="btnConnect" class="btn-primary">Kết nối Bluetooth</button>
+      <button type="button" id="btnDemo" class="btn-demo">Chạy thử giao diện</button>
+      <button type="button" id="btnFull">Toàn màn hình</button>
+      <button type="button" id="btnRaw" class="btn-raw" title="Xem mã Hex 19 byte">HEX</button>
+    </footer>
+  </div>
+
+  <script>
+    // BLE UUIDs matching k-line-ble_2.ino
+    const SERVICE_UUID = '6f4b0001-7a3c-4e8e-9d10-f0a1b2c3d4e5';
+    const CHAR_UUID    = '6f4b0002-7a3c-4e8e-9d10-f0a1b2c3d4e5';
+
+    // Build 36 RPM segments (0 -> 9000 RPM, 250 RPM per segment)
+    const segContainer = document.getElementById('rpmSegments');
+    const TOTAL_SEGS = 36;
+    const MAX_RPM = 9000;
+    const segEls = [];
+    for (let i = 0; i < TOTAL_SEGS; i++) {
+      const el = document.createElement('div');
+      el.className = 'seg';
+      segContainer.appendChild(el);
+      segEls.push(el);
+    }
+
+    // DOM Elements
+    const statusDot  = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const hzVal      = document.getElementById('hzVal');
+    const iatVal     = document.getElementById('iatVal');
+
+    const rpmVal     = document.getElementById('rpmVal');
+    const rpmPeakEl  = document.getElementById('rpmPeak');
+
+    const eotVal     = document.getElementById('eotVal');
+    const eotBadge   = document.getElementById('eotBadge');
+    const eotBar     = document.getElementById('eotBar');
+    const eotState   = document.getElementById('eotState');
+    const eotVolt    = document.getElementById('eotVolt');
+
+    const tpsVal     = document.getElementById('tpsVal');
+    const tpsDeg     = document.getElementById('tpsDeg');
+    const tpsBar     = document.getElementById('tpsBar');
+    const tpsVolt    = document.getElementById('tpsVolt');
+
+    const injVal     = document.getElementById('injVal');
+    const injBar     = document.getElementById('injBar');
+    const injUs      = document.getElementById('injUs');
+
+    const ignVal     = document.getElementById('ignVal');
+    const ignBar     = document.getElementById('ignBar');
+
+    const o2Val      = document.getElementById('o2Val');
+    const o2State    = document.getElementById('o2State');
+    const o2Bar      = document.getElementById('o2Bar');
+    const trimVal    = document.getElementById('trimVal');
+
+    const batVal     = document.getElementById('batVal');
+    const batState   = document.getElementById('batState');
+    const batBar     = document.getElementById('batBar');
+
+    const rawStrip   = document.getElementById('rawStrip');
+    const btnConnect = document.getElementById('btnConnect');
+    const btnDemo    = document.getElementById('btnDemo');
+    const btnFull    = document.getElementById('btnFull');
+    const btnRaw     = document.getElementById('btnRaw');
+
+    // State
+    let bleDevice = null;
+    let bleChar = null;
+    let userDisconnected = false;
+    let reconnectTimer = null;
+    let demoTimer = null;
+    let wakeLock = null;
+    let peakRpm = 0;
+    let pktCount = 0;
+    let lastHzTime = performance.now();
+
+    // Keep Screen Awake (Wake Lock API)
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        if (!wakeLock) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
+        }
+      } catch (err) {
+        // Ignore if battery saver blocks wake lock
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (wakeLock) {
+        try { await wakeLock.release(); } catch (_) {}
+        wakeLock = null;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (bleDevice?.gatt?.connected || demoTimer)) {
+        requestWakeLock();
+      }
+    });
+
+    // Update UI from 19-byte Table 0x17 array d[0..18]
+    function updateDashboard(d) {
+      // Packet rate counter
+      pktCount++;
+      const now = performance.now();
+      if (now - lastHzTime >= 1000) {
+        const hz = Math.round((pktCount * 1000) / (now - lastHzTime));
+        hzVal.textContent = `${hz} Hz`;
+        pktCount = 0;
+        lastHzTime = now;
+      }
+
+      // 1. RPM: d[0], d[1]
+      const rpm = (d[0] << 8) | d[1];
+      if (rpm > peakRpm && rpm <= 15000) {
+        peakRpm = rpm;
+        rpmPeakEl.textContent = peakRpm;
+      }
+      rpmVal.textContent = rpm;
+      rpmVal.className = 'rpm-value' + (rpm >= 7500 ? ' redline' : rpm >= 5500 ? ' warn' : '');
+
+      const activeSegs = Math.min(TOTAL_SEGS, Math.round((rpm / MAX_RPM) * TOTAL_SEGS));
+      for (let i = 0; i < TOTAL_SEGS; i++) {
+        if (i < activeSegs) {
+          if (i >= 28) segEls[i].className = 'seg on-red';        // >= 7000 RPM
+          else if (i >= 22) segEls[i].className = 'seg on-high';  // >= 5500 RPM
+          else if (i >= 10) segEls[i].className = 'seg on-mid';   // >= 2500 RPM
+          else segEls[i].className = 'seg on-low';
+        } else {
+          segEls[i].className = 'seg';
+        }
+      }
+
+      // 2. Engine / Oil Temperature (EOT): d[5], Voltage: d[4]
+      const eotV = (d[4] * 5.0) / 256.0;
+      eotVolt.textContent = `${eotV.toFixed(2)} V`;
+      if (d[5] === 0xFF) {
+        eotVal.textContent = 'N/A';
+        eotVal.className = 'card-val';
+        eotState.textContent = 'Không có cảm biến';
+        eotBadge.textContent = 'N/A';
+        eotBar.style.width = '0%';
+      } else {
+        const tempC = d[5] - 40;
+        eotVal.textContent = tempC;
+        const pct = Math.min(100, Math.max(0, ((tempC - 20) / 110) * 100));
+        eotBar.style.width = `${pct}%`;
+
+        if (tempC < 50) {
+          eotVal.className = 'card-val c-cyan';
+          eotBar.style.backgroundColor = 'var(--cyan)';
+          eotState.textContent = 'Máy còn nguội';
+          eotBadge.textContent = 'LẠNH';
+        } else if (tempC <= 108) {
+          eotVal.className = 'card-val c-green';
+          eotBar.style.backgroundColor = 'var(--green)';
+          eotState.textContent = 'Nhiệt độ chuẩn';
+          eotBadge.textContent = 'ỔN ĐỊNH';
+        } else {
+          eotVal.className = 'card-val c-red';
+          eotBar.style.backgroundColor = 'var(--red)';
+          eotState.textContent = 'Cảnh báo quá nhiệt';
+          eotBadge.textContent = 'NÓNG';
+        }
+      }
+
+      // 3. Intake Air Temp (IAT): d[7]
+      iatVal.textContent = d[7] === 0xFF ? 'N/A' : `${d[7] - 40}°C`;
+
+      // 4. Throttle Position (TPS): d[3], Voltage: d[2]
+      const tpsV = (d[2] * 5.0) / 256.0;
+      const tpsPercent = Math.min(100, Math.max(0, Math.round((d[3] * 100.0) / 157.0)));
+      const tpsAngle = (d[3] * 0.5).toFixed(1);
+      tpsVal.textContent = tpsPercent;
+      tpsDeg.textContent = `${tpsAngle}°`;
+      tpsVolt.textContent = `${tpsV.toFixed(2)} V`;
+      tpsBar.style.width = `${tpsPercent}%`;
+      tpsBar.style.backgroundColor = tpsPercent > 80 ? 'var(--amber)' : 'var(--cyan)';
+
+      // 5. Fuel Injection Time (INJ): d[12], d[13] -> 1 LSB = 4 us
+      const injRawUs = ((d[12] << 8) | d[13]) * 4;
+      const injMs = injRawUs / 1000.0;
+      injVal.textContent = injMs.toFixed(2);
+      injUs.textContent = `${injRawUs} µs`;
+      const injPct = Math.min(100, Math.max(0, (injMs / 12.0) * 100));
+      injBar.style.width = `${injPct}%`;
+
+      // 6. Ignition Advance Angle (IGN): d[14] -> (d[14] - 128) * 0.5 deg BTDC
+      const ignDeg = (d[14] - 128) * 0.5;
+      ignVal.textContent = `${ignDeg >= 0 ? '+' : ''}${ignDeg.toFixed(1)}`;
+      const ignPct = Math.min(100, Math.max(0, ((ignDeg + 10) / 55) * 100));
+      ignBar.style.width = `${ignPct}%`;
+
+      // 7. O2 Sensor Voltage: d[16] & Short-term Fuel Trim: d[17]
+      const o2V = (d[16] * 5.0) / 256.0;
+      const trimPct = ((d[17] - 128) * 100.0) / 128.0;
+      o2Val.textContent = o2V.toFixed(2);
+      trimVal.textContent = `${trimPct >= 0 ? '+' : ''}${trimPct.toFixed(1)}%`;
+      const o2BarPct = Math.min(100, Math.max(0, (o2V / 1.0) * 100));
+      o2Bar.style.width = `${o2BarPct}%`;
+
+      if (o2V < 0.35) {
+        o2State.textContent = 'NGHÈO';
+        o2Bar.style.backgroundColor = 'var(--cyan)';
+      } else if (o2V <= 0.65) {
+        o2State.textContent = 'CHUẨN';
+        o2Bar.style.backgroundColor = 'var(--green)';
+      } else {
+        o2State.textContent = 'GIÀU';
+        o2Bar.style.backgroundColor = 'var(--amber)';
+      }
+
+      // 8. Battery Voltage: d[10] -> d[10] / 10.0 V
+      const batV = d[10] / 10.0;
+      batVal.textContent = batV.toFixed(1);
+      const batPct = Math.min(100, Math.max(0, ((batV - 10.5) / 4.5) * 100));
+      batBar.style.width = `${batPct}%`;
+
+      if (batV < 11.8) {
+        batVal.className = 'card-val c-red';
+        batBar.style.backgroundColor = 'var(--red)';
+        batState.textContent = 'YẾU';
+      } else if (batV >= 13.2) {
+        batVal.className = 'card-val c-green';
+        batBar.style.backgroundColor = 'var(--green)';
+        batState.textContent = 'ĐANG SẠC';
+      } else {
+        batVal.className = 'card-val c-cyan';
+        batBar.style.backgroundColor = 'var(--cyan)';
+        batState.textContent = 'CHỜ KHÓA';
+      }
+
+      // Raw Hex Strip
+      if (rawStrip.classList.contains('show')) {
+        const hexArr = Array.from(d).map(b => b.toString(16).toUpperCase().padStart(2, '0'));
+        rawStrip.textContent = 'RAW d[0..18]: ' + hexArr.join(' ');
+      }
+    }
+
+    // Handle BLE Notification Packet (20 bytes: 0xA5 + 19 bytes)
+    function onBleNotify(event) {
+      const dv = event.target.value;
+      if (dv.byteLength < 20) return;
+      if (dv.getUint8(0) !== 0xA5) return;
+      const d = new Uint8Array(19);
+      for (let i = 0; i < 19; i++) {
+        d[i] = dv.getUint8(i + 1);
+      }
+      updateDashboard(d);
+    }
+
+    async function subscribeGatt(server) {
+      const service = await server.getPrimaryService(SERVICE_UUID);
+      bleChar = await service.getCharacteristic(CHAR_UUID);
+      await bleChar.startNotifications();
+      bleChar.addEventListener('characteristicvaluechanged', onBleNotify);
+
+      statusDot.className = 'status-dot connected';
+      statusText.textContent = `Đang nhận dữ liệu (${bleDevice.name || 'FUTURE-KLINE'})`;
+      btnConnect.textContent = 'Ngắt kết nối';
+      btnConnect.classList.add('connected');
+      requestWakeLock();
+    }
+
+    async function connectBLE() {
+      if (!navigator.bluetooth) {
+        alert('Trình duyệt không hỗ trợ Web Bluetooth.\nHãy dùng Chrome trên Android hoặc ứng dụng Bluefy trên iPhone.');
+        return;
+      }
+
+      stopDemo();
+      userDisconnected = false;
+      clearTimeout(reconnectTimer);
+
+      try {
+        statusText.textContent = 'Đang tìm thiết bị FUTURE-KLINE...';
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'FUTURE-KLINE' }, { services: [SERVICE_UUID] }],
+          optionalServices: [SERVICE_UUID]
+        });
+
+        bleDevice.addEventListener('gattserverdisconnected', handleUnexpectedDisconnect);
+        statusText.textContent = 'Đang ghép đôi GATT...';
+        const server = await bleDevice.gatt.connect();
+        await subscribeGatt(server);
+      } catch (err) {
+        statusDot.className = 'status-dot';
+        statusText.textContent = 'Chưa kết nối (Đã hủy hoặc không tìm thấy)';
+        btnConnect.textContent = 'Kết nối Bluetooth';
+        btnConnect.classList.remove('connected');
+      }
+    }
+
+    function handleUnexpectedDisconnect() {
+      statusDot.className = 'status-dot';
+      hzVal.textContent = '0 Hz';
+      if (userDisconnected || !bleDevice) {
+        statusText.textContent = 'Đã ngắt kết nối Bluetooth';
+        btnConnect.textContent = 'Kết nối Bluetooth';
+        btnConnect.classList.remove('connected');
+        releaseWakeLock();
+        return;
+      }
+      statusText.textContent = 'Mất sóng BLE — đang tự kết nối lại...';
+      reconnectTimer = setTimeout(async () => {
+        if (userDisconnected || !bleDevice) return;
+        try {
+          const server = await bleDevice.gatt.connect();
+          await subscribeGatt(server);
+        } catch (_) {
+          handleUnexpectedDisconnect();
+        }
+      }, 1200);
+    }
+
+    function disconnectBLE() {
+      userDisconnected = true;
+      clearTimeout(reconnectTimer);
+      if (bleChar) {
+        try { bleChar.removeEventListener('characteristicvaluechanged', onBleNotify); } catch (_) {}
+        bleChar = null;
+      }
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+      }
+      statusDot.className = 'status-dot';
+      statusText.textContent = 'Đã ngắt kết nối';
+      btnConnect.textContent = 'Kết nối Bluetooth';
+      btnConnect.classList.remove('connected');
+      hzVal.textContent = '0 Hz';
+      releaseWakeLock();
+    }
+
+    // Demo Simulation Mode (Realistic Honda Future 125 Fi curves)
+    function startDemo() {
+      if (bleDevice && bleDevice.gatt.connected) disconnectBLE();
+      stopDemo();
+      peakRpm = 0;
+      let t = 0;
+      statusDot.className = 'status-dot demo';
+      statusText.textContent = 'Chế độ chạy thử mô phỏng (Demo)';
+      btnDemo.classList.add('active');
+      btnDemo.textContent = 'Dừng chạy thử';
+      requestWakeLock();
+
+      demoTimer = setInterval(() => {
+        t += 0.05;
+        // Simulate idle -> revving -> cruising
+        const wave = Math.sin(t * 0.9) * 0.5 + 0.5;
+        const blip = Math.max(0, Math.sin(t * 2.4)) * 0.45;
+        const throttle = Math.min(1, wave * 0.65 + blip);
+        const rpm = Math.round(1450 + throttle * 6400);
+
+        const d = new Uint8Array(19);
+        d[0] = (rpm >> 8) & 0xFF;
+        d[1] = rpm & 0xFF;
+
+        const tpsRaw = Math.round(throttle * 157);
+        d[3] = tpsRaw;
+        d[2] = Math.min(255, Math.round(((0.48 + throttle * 3.85) * 256) / 5.0));
+
+        // Engine temp warming from 42C to 88C
+        const tempC = Math.min(88, Math.round(42 + t * 1.4));
+        d[5] = tempC + 40;
+        d[4] = Math.round(((2.5 - (tempC - 42) * 0.03) * 256) / 5.0);
+
+        // IAT ~ 34C
+        d[7] = 34 + 40;
+        d[6] = 135;
+
+        // MAP unused on Future 125 Fi
+        d[8] = 0xFF;
+        d[9] = 0xFF;
+
+        // Battery 14.1V charging
+        d[10] = 141;
+
+        // Injector pulse: 2.1 ms at idle up to 9.2 ms at high load
+        const injMs = 2.1 + throttle * 7.1;
+        const injRaw = Math.round((injMs * 1000) / 4);
+        d[12] = (injRaw >> 8) & 0xFF;
+        d[13] = injRaw & 0xFF;
+
+        // Ignition advance: +12 deg at idle up to +31 deg at high RPM
+        const ignDeg = 12.0 + ((rpm - 1450) / 6400) * 19.0;
+        d[14] = Math.round(ignDeg / 0.5 + 128);
+
+        // O2 sensor oscillating 0.15V - 0.82V
+        const o2V = 0.48 + Math.sin(t * 5.0) * 0.33;
+        d[16] = Math.round((o2V * 256) / 5.0);
+
+        // Fuel trim around +1.5%
+        d[17] = 130;
+        d[18] = 0x01;
+
+        updateDashboard(d);
+      }, 40);
+    }
+
+    function stopDemo() {
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+        btnDemo.classList.remove('active');
+        btnDemo.textContent = 'Chạy thử giao diện';
+        statusDot.className = 'status-dot';
+        statusText.textContent = 'Chưa kết nối (Sẵn sàng quét BLE)';
+        hzVal.textContent = '0 Hz';
+        releaseWakeLock();
+      }
+    }
+
+    // Button Events
+    btnConnect.addEventListener('click', () => {
+      if (bleDevice && bleDevice.gatt.connected) {
+        disconnectBLE();
+      } else {
+        connectBLE();
+      }
+    });
+
+    btnDemo.addEventListener('click', () => {
+      if (demoTimer) stopDemo();
+      else startDemo();
+    });
+
+    btnFull.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+          btnFull.textContent = 'Thoát toàn MH';
+        } else {
+          await document.exitFullscreen();
+          btnFull.textContent = 'Toàn màn hình';
+        }
+      } catch (_) {}
+    });
+
+    btnRaw.addEventListener('click', () => {
+      rawStrip.classList.toggle('show');
+      btnRaw.classList.toggle('active');
+    });
+
+    // Reset peak RPM on tap
+    document.querySelector('.rpm-panel').addEventListener('click', () => {
+      peakRpm = 0;
+      rpmPeakEl.textContent = '0';
+    });
+  </script>
+</body>
+</html>
